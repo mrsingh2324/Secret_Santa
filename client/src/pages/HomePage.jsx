@@ -5,14 +5,13 @@ import { Users, ArrowRight } from 'lucide-react';
 
 const HomePage = () => {
     const [groupName, setGroupName] = useState('');
-    const [passcode, setPasscode] = useState('');
-    const { createGroup } = useSanta();
+    const { createGroup, user, authLoading } = useSanta();
     const navigate = useNavigate();
 
     const handleCreate = async (e) => {
         e.preventDefault();
         try {
-            const group = await createGroup(groupName, passcode);
+            const group = await createGroup(groupName);
             navigate(`/admin/${group._id}`);
         } catch (e) {
             alert(e.message);
@@ -38,20 +37,9 @@ const HomePage = () => {
                         required
                     />
                 </div>
-                <div>
-                    <label className="block text-santa-gold font-bold text-sm mb-2 uppercase tracking-wider">Admin Passcode (Secure your group)</label>
-                    <input 
-                        type="text" 
-                        value={passcode}
-                        onChange={(e) => setPasscode(e.target.value)}
-                        className="w-full p-4 rounded-xl input-field text-santa-green focus:outline-none"
-                        placeholder="Secret123"
-                        required
-                    />
-                </div>
-                
                 <button 
                     type="submit"
+                    disabled={!user || authLoading}
                     className="w-full btn-primary font-bold py-4 px-6 rounded-xl text-xl shadow-lg flex items-center justify-center gap-2"
                 >
                     Create Group <ArrowRight size={24}/>

@@ -7,23 +7,17 @@ import { Link } from 'react-router-dom';
 
 const RevealPage = () => {
     const { groupId } = useParams();
-    const { fetchGroup, currentGroup, loading, error } = useSanta();
-    const [selectedId, setSelectedId] = useState('');
+    const { fetchGroup, currentGroup, loading, error, revealMatch, hasParticipantAccess } = useSanta();
     const [secretCode, setSecretCode] = useState('');
     const [match, setMatch] = useState(null);
     const [revealing, setRevealing] = useState(false);
 
     useEffect(() => {
         if (groupId) fetchGroup(groupId);
-    }, [groupId]);
+    }, [groupId, fetchGroup]);
 
     const handleReveal = async (e) => {
         e.preventDefault();
-        
-        if (!selectedId) {
-            alert("Please select your name first!");
-            return;
-        }
         
         if (!secretCode.trim()) {
             alert("Please enter your secret code!");
@@ -33,33 +27,10 @@ const RevealPage = () => {
         setRevealing(true);
 
         try {
-            // Find participant in local data
-            const participant = currentGroup.participants.find(p => p._id === selectedId);
-            
-            if (!participant) {
-                alert("Participant not found.");
-                setRevealing(false);
-                return;
-            }
-
-            // Client-side code verification
-            if (participant.code !== secretCode.trim()) {
-                alert("Incorrect Code! Try again.");
-                setRevealing(false);
-                setSecretCode(''); // Clear the input
-                return;
-            }
-
-            if (!participant.assignedTo) {
-                 alert("Matches haven't been generated yet! Ask the Admin.");
-                 setRevealing(false);
-                 return;
-            }
-
-            // Success
+            const recipient = await revealMatch(groupId, secretCode.trim());
             setMatch({
-                matchName: participant.assignedTo.name,
-                matchWishlist: participant.assignedTo.wishlist || []
+                matchName: recipient.name,
+                matchWishlist: recipient.wishlist || [],
             });
             
             confetti({
@@ -71,7 +42,7 @@ const RevealPage = () => {
             
         } catch (e) {
             console.error(e);
-            alert("Something went wrong.");
+            alert(e?.message || "Something went wrong.");
         } finally {
             setRevealing(false);
         }
@@ -112,29 +83,10 @@ const RevealPage = () => {
     // Selection View
     return (
         <div className="space-y-6 text-center max-w-lg mx-auto">
-            <h2 className="text-2xl font-bold text-white">Who are you?</h2>
-            <p className="text-white/70 text-sm">Find your name and enter your secret code to reveal your match!</p>
-            
-            <div className="grid grid-cols-1 gap-2 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
-                {currentGroup.participants.map(p => (
-                    <button
-                        key={p._id}
-                        type="button"
-                        onClick={() => {
-                            setSelectedId(p._id);
-                            setSecretCode(''); // Clear code when switching participants
-                        }}
-                        className={`p-3 rounded-lg text-left transition-all flex items-center justify-between group ${
-                            selectedId === p._id 
-                            ? 'bg-santa-gold text-santa-red font-bold shadow-lg scale-102' 
-                            : 'bg-white/10 text-white hover:bg-white/20'
-                        }`}
-                    >
-                        <span>{p.name}</span>
-                        {selectedId === p._id && <Gift size={16} className="animate-pulse"/>}
-                    </button>
-                ))}
-            </div>
+            <h2 className="text-2xl font-bold text-white">Reveal your match</h2>
+            <p className="text-white/70 text-sm">
+                Enter the secret code you created when joining. Your participant access is saved in this browser.
+            </p>
 
             <form onSubmit={handleReveal} className="space-y-4 mt-6">
                 <div className="glass-panel p-4 rounded-xl text-left">
@@ -147,24 +99,25 @@ const RevealPage = () => {
                         onChange={(e) => setSecretCode(e.target.value)}
                         className="w-full p-4 rounded-xl bg-white/90 text-santa-green focus:outline-none focus:ring-2 focus:ring-santa-gold border-2 border-transparent focus:border-santa-gold transition-all"
                         placeholder="Your secret code..."
-                        disabled={!selectedId || revealing}
+                        disabled={!hasParticipantAccess(groupId) || revealing}
                         autoComplete="off"
                     />
-                    {!selectedId && (
-                        <p className="text-white/50 text-xs mt-2 italic">
-                            ↑ Select your name first
-                        </p>
-                    )}
                 </div>
                 
                 <button 
                     type="submit"
-                    disabled={!selectedId || !secretCode.trim() || revealing}
+                    disabled={!hasParticipantAccess(groupId) || !secretCode.trim() || revealing}
                     className="w-full bg-santa-red border-2 border-dashed border-santa-gold hover:bg-red-700 text-white font-bold py-4 px-6 rounded-full text-xl shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-105 transition-all flex items-center justify-center gap-2 uppercase tracking-widest font-holiday"
                 >
                     {revealing ? 'Unwrapping...' : 'Reveal My Match! 🎁'}
                 </button>
             </form>
+
+            {!hasParticipantAccess(groupId) && (
+                <p role="status" className="text-white/60 text-xs">
+                    Open the invitation link and join this exchange on this browser first.
+                </p>
+            )}
             
             <Link to="/" className="inline-block mt-8 text-white/50 text-xs hover:text-white flex items-center justify-center gap-1">
                 <Home size={12}/> create new group

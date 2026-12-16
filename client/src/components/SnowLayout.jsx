@@ -1,19 +1,30 @@
 import React from 'react';
 import { Snowflake } from 'lucide-react';
+import AuthPanel from './AuthPanel';
 
 const SnowLayout = ({ children }) => {
+  const snowflakes = React.useMemo(
+    () => Array.from({ length: 20 }, (_, index) => ({
+      id: index,
+      top: `${((index * 47) % 100)}%`,
+      left: `${((index * 61) % 100)}%`,
+      fontSize: `${20 + (index % 5) * 4}px`,
+    })),
+    [],
+  );
+
   return (
     <div className="min-h-screen bg-santa-red text-snow-white font-sans relative overflow-hidden">
       {/* Decorative Snowflakes */}
       <div className="absolute top-0 left-0 w-full h-full pointer-events-none opacity-20">
-        {[...Array(20)].map((_, i) => (
+        {snowflakes.map((snowflake) => (
           <Snowflake 
-            key={i} 
+            key={snowflake.id}
             className="absolute animate-pulse" 
             style={{
-              top: `${Math.random() * 100}%`,
-              left: `${Math.random() * 100}%`,
-              fontSize: `${Math.random() * 20 + 20}px`
+              top: snowflake.top,
+              left: snowflake.left,
+              fontSize: snowflake.fontSize,
             }} 
           />
         ))}
@@ -25,6 +36,7 @@ const SnowLayout = ({ children }) => {
                 Secret Santa
             </h1>
         </header>
+        <AuthPanel />
         <main className="max-w-2xl mx-auto glass-panel rounded-xl p-8 shadow-2xl border border-white/20 relative z-20">
           {children}
         </main>
