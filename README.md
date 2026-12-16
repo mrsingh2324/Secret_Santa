@@ -62,63 +62,43 @@ cd Secret_Santa
 ```bash
 cd client
 npm install
+cd ../functions
+npm install
+cd ..
 ```
 
-### 3. Configure Firebase
+### 3. Run the Firebase Emulators
 
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Create a new project or use an existing one
-3. Enable **Firestore Database**:
-   - Click "Firestore Database" in the sidebar
-   - Click "Create Database"
-   - Choose "Start in test mode" (for development)
-   - Select your preferred location
-   - Click "Enable"
-
-4. Get your Firebase config:
-   - Go to Project Settings (⚙️ icon)
-   - Scroll to "Your apps" section
-   - Click the web app icon `</>`
-   - Copy the Firebase configuration
-
-5. Update `client/src/firebaseConfig.js` with your Firebase credentials:
-
-```javascript
-const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID",
-  measurementId: "YOUR_MEASUREMENT_ID"
-};
-```
-
-### 4. Set Up Firestore Security Rules
-
-In the Firebase Console, go to **Firestore Database → Rules** and paste:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true; // For development only!
-    }
-  }
-}
-```
-
-⚠️ **WARNING**: These rules allow anyone to read/write your database. For production, implement proper authentication and security rules.
-
-### 5. Run the Development Server
+The local Vite app is configured to use a demo Firebase project and local emulators; it does not connect to a production Firebase project.
 
 ```bash
+firebase emulators:start --only auth,functions,firestore
+```
+
+### 4. Run the Development Server
+
+```bash
+cd client
 npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173) in your browser.
+
+### 5. Configure a Firebase deployment project
+
+For staging or production, create a Firebase project, enable Authentication and Firestore, and provide these Vite environment variables to the client build:
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+- `VITE_FIREBASE_MEASUREMENT_ID` (optional)
+
+The repository's Firestore rules deny all direct client reads and writes. Deploy Functions, rules, and indexes only to a deliberately selected non-demo project after reviewing its configuration. Do not replace the rules with open test-mode rules.
+
+Participants do not need accounts. Organizers sign in to create and manage exchanges; participants use a time-limited invitation link to join and receive browser-specific participant access. They need the same browser and their secret code to reveal or withdraw. Account recovery and moving participant access to another device are not supported yet.
 
 ## 🎮 How to Use
 

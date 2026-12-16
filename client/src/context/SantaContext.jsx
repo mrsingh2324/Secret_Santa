@@ -1,15 +1,12 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { db } from '../firebaseConfig';
-import { 
-  collection, 
-  addDoc, 
-  doc, 
-  getDoc, 
-  onSnapshot, 
-  updateDoc, 
-  arrayUnion,
-  Timestamp 
-} from 'firebase/firestore';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import { httpsCallable } from 'firebase/functions';
+import { auth, functions } from '../firebaseConfig';
 
 const SantaContext = createContext();
 
@@ -19,142 +16,187 @@ export const SantaProvider = ({ children }) => {
   const [currentGroup, setCurrentGroup] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [participantTokens, setParticipantTokens] = useState({});
 
-  // Helper: Shuffle array
-  const shuffle = (array) => {
-    let currentIndex = array.length, randomIndex;
-    while (currentIndex !== 0) {
-      randomIndex = Math.floor(Math.random() * currentIndex);
-      currentIndex--;
-      [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
-    }
-    return array;
-  };
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthLoading(false);
+    });
+    return unsubscribe;
+  }, []);
 
-  // Helper: Timeout wrapper for Firebase operations
-  const withTimeout = (promise, timeoutMs = 10000) => {
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => 
-        setTimeout(() => reject(new Error(
-          'Firebase operation timed out. Please ensure Firestore is enabled in your Firebase Console at https://console.firebase.google.com/'
-        )), timeoutMs)
-      )
-    ]);
-  };
+  const getFunctionError = (err) => err?.message || 'The request could not be completed.';
 
-  // Real-time listener for a group
-  const fetchGroup = (groupId) => {
+  const fetchGroup = useCallback(async (groupId, invitationToken = '') => {
     setLoading(true);
+    setError(null);
     try {
-        const docRef = doc(db, "groups", groupId);
-        // We do not return the unsubscribe function here because we want the listener to persist
-        // while the user is in the app. In a more complex app, we would manage subscriptions better.
-        onSnapshot(docRef, (docSnap) => {
-            if (docSnap.exists()) {
-                setCurrentGroup({ _id: docSnap.id, ...docSnap.data() });
-                setError(null);
-            } else {
-                setError("Group not found");
-                setCurrentGroup(null);
-            }
-            setLoading(false);
-        }, (err) => {
-            console.error("Firestore Error:", err);
-            setError(err.message);
-            setLoading(false);
-        });
+      const getExchange = httpsCallable(functions, 'getExchange');
+      const participantAccessToken = participantTokens[groupId] ||
+        localStorage.getItem(`santa-participant:${groupId}`) || '';
+      const payload = { exchangeId: groupId };
+      if (invitationToken) payload.invitationToken = invitationToken;
+      if (participantAccessToken) payload.participantAccessToken = participantAccessToken;
+      const result = await getExchange(payload);
+      setCurrentGroup({
+        _id: result.data.exchangeId,
+        name: result.data.name,
+        status: result.data.status,
+        participants: (result.data.participants || []).map((participant) => ({
+          _id: participant.id,
+          name: participant.name,
+          email: participant.email,
+        })),
+        participantCount: result.data.participantCount,
+        isOwner: Boolean(result.data.isOwner),
+        isParticipant: Boolean(result.data.isParticipant),
+      });
     } catch (err) {
-        setError(err.message);
-        setLoading(false);
-    }
-  };
-
-  const createGroup = async (name, adminPasscode) => {
-    setLoading(true);
-    try {
-      const docRef = await withTimeout(
-        addDoc(collection(db, "groups"), {
-          name,
-          adminPasscode,
-          participants: [],
-          status: 'open',
-          createdAt: Timestamp.now()
-        })
-      );
-      const newGroup = { _id: docRef.id, name, adminPasscode, participants: [], status: 'open' };
-      setCurrentGroup(newGroup);
-      return newGroup;
-    } catch (err) {
-      setError("Failed to create group: " + err.message);
-      throw err;
+      setError(getFunctionError(err));
+      setCurrentGroup(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, [participantTokens]);
 
-  const addParticipant = async (groupId, data) => {
+  const createGroup = async (name) => {
+    setLoading(true);
+    setError(null);
     try {
-      const docRef = doc(db, "groups", groupId);
-      const newIdx = Math.random().toString(36).substr(2, 9);
-      const participant = {
-          _id: newIdx,
-          name: data.name,
-          email: data.email || "",
-          code: data.code, 
-          wishlist: data.wishlist || []
+      const createExchange = httpsCallable(functions, 'createExchange');
+      const result = await createExchange({ name });
+      const group = {
+        _id: result.data.exchangeId,
+        name,
+        participants: [],
+        participantCount: 0,
+        status: 'open',
+        isOwner: true,
       };
-
-      await withTimeout(
-        updateDoc(docRef, {
-          participants: arrayUnion(participant)
-        })
-      );
+      setCurrentGroup(group);
+      return group;
     } catch (err) {
-      setError("Failed to join: " + err.message);
-      throw err;
-    }
-  };
-
-  const generateMatches = async (groupId, adminPasscode) => {
-    if (currentGroup.adminPasscode !== adminPasscode) {
-        throw new Error("Invalid Admin Passcode");
-    }
-    if (currentGroup.participants.length < 2) {
-        throw new Error("Not enough participants!");
-    }
-
-    setLoading(true);
-    try {
-      const docRef = doc(db, "groups", groupId);
-      
-      let participants = JSON.parse(JSON.stringify(currentGroup.participants));
-      let shuffled = shuffle([...participants]);
-      
-      for (let i = 0; i < shuffled.length; i++) {
-        const giver = shuffled[i];
-        const receiver = shuffled[(i + 1) % shuffled.length];
-        
-        const pIndex = participants.findIndex(p => p._id === giver._id);
-        participants[pIndex].assignedTo = {
-            id: receiver._id,
-            name: receiver.name,
-            wishlist: receiver.wishlist
-        };
-      }
-
-      await withTimeout(
-        updateDoc(docRef, {
-          participants: participants,
-          status: 'matched'
-        })
-      );
-    } catch (err) {
-      setError(err.message);
+      setError(getFunctionError(err));
       throw err;
     } finally {
       setLoading(false);
     }
+  };
+
+  const addParticipant = async (groupId, invitationToken, data) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const joinExchange = httpsCallable(functions, 'joinExchange');
+      const result = await joinExchange({
+        exchangeId: groupId,
+        invitationToken,
+        name: data.name,
+        email: data.email,
+        wishlist: data.wishlist,
+        revealCode: data.code,
+      });
+      const participantAccessToken = result.data.participantAccessToken;
+      setParticipantTokens((tokens) => ({ ...tokens, [groupId]: participantAccessToken }));
+      localStorage.setItem(`santa-participant:${groupId}`, participantAccessToken);
+      return result.data.memberId;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const createInvitation = async (groupId) => {
+    const createExchangeInvitation = httpsCallable(functions, 'createExchangeInvitation');
+    const result = await createExchangeInvitation({ exchangeId: groupId });
+    return result.data;
+  };
+
+  const generateMatches = async (groupId) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const finalizeMatching = httpsCallable(functions, 'finalizeMatching');
+      await finalizeMatching({ exchangeId: groupId });
+      await fetchGroup(groupId);
+    } catch (err) {
+      setError(getFunctionError(err));
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const revealMatch = async (groupId, revealCode) => {
+    const participantAccessToken = participantTokens[groupId] ||
+      localStorage.getItem(`santa-participant:${groupId}`);
+    if (!participantAccessToken) {
+      throw new Error('Join this exchange on this browser before revealing your match.');
+    }
+    const revealAssignment = httpsCallable(functions, 'revealAssignment');
+    const result = await revealAssignment({
+      exchangeId: groupId,
+      revealCode,
+      participantAccessToken,
+    });
+    return result.data.recipient;
+  };
+
+  const hasParticipantAccess = (groupId) => Boolean(
+    participantTokens[groupId] ||
+    localStorage.getItem(`santa-participant:${groupId}`),
+  );
+
+  const withdrawParticipant = async (groupId) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const withdraw = httpsCallable(functions, 'withdrawParticipant');
+      const participantAccessToken = participantTokens[groupId] ||
+        localStorage.getItem(`santa-participant:${groupId}`);
+      if (!participantAccessToken) {
+        throw new Error('Join this exchange on this browser before withdrawing.');
+      }
+      await withdraw({ exchangeId: groupId, participantAccessToken });
+      await fetchGroup(groupId);
+    } catch (err) {
+      setError(getFunctionError(err));
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cancelExchange = async (groupId) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const cancel = httpsCallable(functions, 'cancelExchange');
+      await cancel({ exchangeId: groupId });
+      await fetchGroup(groupId);
+    } catch (err) {
+      setError(getFunctionError(err));
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signUp = async (email, password) => {
+    setError(null);
+    await createUserWithEmailAndPassword(auth, email, password);
+  };
+
+  const signIn = async (email, password) => {
+    setError(null);
+    await signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const logOut = async () => {
+    await signOut(auth);
+    setCurrentGroup(null);
   };
 
   return (
@@ -162,10 +204,20 @@ export const SantaProvider = ({ children }) => {
       currentGroup,
       loading,
       error,
+      user,
+      authLoading,
+      signUp,
+      signIn,
+      logOut,
       fetchGroup,
       createGroup,
       addParticipant,
-      generateMatches
+      createInvitation,
+      generateMatches,
+      revealMatch,
+      hasParticipantAccess,
+      withdrawParticipant,
+      cancelExchange,
     }}>
       {children}
     </SantaContext.Provider>

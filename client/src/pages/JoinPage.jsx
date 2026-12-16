@@ -7,19 +7,36 @@ import { PartyPopper } from 'lucide-react';
 const JoinPage = () => {
     const { groupId } = useParams();
     const navigate = useNavigate();
-    const { fetchGroup, currentGroup, addParticipant, error } = useSanta();
+    const invitationToken = new URLSearchParams(window.location.hash.slice(1)).get('invite');
+    const {
+        fetchGroup,
+        currentGroup,
+        addParticipant,
+        withdrawParticipant,
+        error,
+        loading,
+    } = useSanta();
     const [joined, setJoined] = useState(false);
+    const [withdrawn, setWithdrawn] = useState(false);
+    const [actionError, setActionError] = useState('');
 
     useEffect(() => {
-        if (groupId) fetchGroup(groupId);
-    }, [groupId]);
+        if (groupId) fetchGroup(groupId, invitationToken || '');
+    }, [groupId, fetchGroup, invitationToken]);
 
     const handleJoin = async (data) => {
+        await addParticipant(groupId, invitationToken, data);
+        setJoined(true);
+    };
+
+    const handleWithdraw = async () => {
+        setActionError('');
         try {
-            await addParticipant(groupId, data);
-            setJoined(true);
-        } catch (e) {
-            console.error(e);
+            await withdrawParticipant(groupId);
+            setJoined(false);
+            setWithdrawn(true);
+        } catch (err) {
+            setActionError(err?.message || 'Could not withdraw from this exchange.');
         }
     };
 
@@ -48,6 +65,26 @@ const JoinPage = () => {
                 >
                     Go to Reveal Page (Wait here)
                 </button>
+                {currentGroup.status === 'open' && (
+                    <button
+                        type="button"
+                        onClick={handleWithdraw}
+                        disabled={loading}
+                        className="block mx-auto mt-3 text-red-200/70 hover:text-red-100 underline text-sm disabled:opacity-50"
+                    >
+                        {loading ? 'Withdrawing...' : 'Withdraw from this exchange'}
+                    </button>
+                )}
+                {actionError && <p role="alert" className="text-red-100 mt-3">{actionError}</p>}
+            </div>
+        );
+    }
+
+    if (withdrawn) {
+        return (
+            <div className="glass-panel p-8 rounded-xl text-center max-w-lg mx-auto">
+                <h2 className="text-2xl font-bold text-santa-gold">You have withdrawn</h2>
+                <p className="text-white/80 mt-3">You are no longer participating in this exchange.</p>
             </div>
         );
     }
@@ -59,11 +96,24 @@ const JoinPage = () => {
                 <p className="text-white/70">Enter your details to join the exchange.</p>
             </div>
 
-            <ParticipantForm onAdd={handleJoin} isLocked={currentGroup.status === 'matched'} />
+            {!invitationToken && currentGroup.status === 'open' && (
+                <p role="alert" className="text-center text-red-100">
+                    This link is missing its invitation token. Ask the organizer for a current invite link.
+                </p>
+            )}
+            <ParticipantForm
+                onAdd={handleJoin}
+                isLocked={currentGroup.status !== 'open' || !invitationToken}
+            />
             
             {currentGroup.status === 'matched' && (
                  <div className="bg-red-500/20 border border-red-500/50 p-4 rounded text-center text-red-200">
                     Entries are closed! The matches have already been generated.
+                 </div>
+            )}
+            {currentGroup.status === 'cancelled' && (
+                 <div role="status" className="bg-red-500/20 border border-red-500/50 p-4 rounded text-center text-red-200">
+                    This exchange has been cancelled. You cannot join it.
                  </div>
             )}
         </div>

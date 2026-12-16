@@ -1,0 +1,61 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "exchangeMembers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeMembers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "normalizedName", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeMembers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "participantTokenHash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeMembers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "participantTokenHash", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeInvitations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeInvitations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "tokenHash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "exchangeAssignments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "exchangeId", "order": "ASCENDING" },
+        { "fieldPath": "giverMemberId", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
